@@ -134,6 +134,13 @@ It maps the tree the way Rojo does:
 A property or attribute removed from a `meta.json` or `model.json` goes back to the class default,
 or is cleared, at the next sync.
 
+A place can sync part of a game through a project file of its own that maps only some files. A
+node's `$path` may then name a folder's `init` script, such as `src/Thing/init.luau`: the plugin
+maps that script alone, without the folder's other files, and the node's own children map beside
+it. Rojo does not accept such a node, so only use it in a project file nobody serves. Give each
+node of such a project `"$ignoreUnknownInstances": true`, so the plugin never deletes the place's
+own instances beside the files it maps.
+
 Some commits wait for you to press **Sync now**: one that removes more than 20 instances, one that
 changes the project file and removes any, and one that changes the class of an instance git owned
 to or from a class Studio cannot convert in place. The first sync in a place waits too when it

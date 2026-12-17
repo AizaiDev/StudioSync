@@ -209,6 +209,45 @@ do
 end
 
 do
+	local project = {
+		tree = {
+			["$className"] = "DataModel",
+			ReplicatedStorage = {
+				["$className"] = "ReplicatedStorage",
+				["$ignoreUnknownInstances"] = true,
+				Service = {
+					["$path"] = "x/Service/init.luau",
+					["$ignoreUnknownInstances"] = true,
+					Kept = { ["$path"] = "x/Service/Kept.luau", ["$ignoreUnknownInstances"] = true },
+				},
+			},
+		},
+	}
+	local files = {
+		{ path = "x/Service/init.luau", sha = "1" },
+		{ path = "x/Service/Kept.luau", sha = "2" },
+		{ path = "x/Service/Left.luau", sha = "3" },
+	}
+	local mapping = Build(project, files, {})
+	local service = mapping.byKey["ReplicatedStorage/Service"]
+	check(
+		"a project node naming a folder's init script maps that script alone",
+		service ~= nil and service.className == "ModuleScript" and service.blob == "1",
+		serde.encode("json", mapping.problems)
+	)
+	check(
+		"a folder's other files stay unmapped beside its init node",
+		mapping.byKey["ReplicatedStorage/Service/Left"] == nil
+	)
+	check("an init node's child nodes are mapped", mapping.byKey["ReplicatedStorage/Service/Kept"] ~= nil)
+	check(
+		"init and file nodes that ignore unknown instances are not swept",
+		#mapping.exclusiveContainers == 0,
+		serde.encode("json", mapping.exclusiveContainers)
+	)
+end
+
+do
 	local project =
 		{ tree = { ["$className"] = "DataModel", Root = { ["$className"] = "ReplicatedStorage", ["$path"] = "x" } } }
 	local files = {
