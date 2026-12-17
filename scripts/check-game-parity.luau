@@ -56,7 +56,8 @@ end
 local function ContainerKeys(project)
 	local keys = { [""] = true }
 	local function Visit(node, path)
-		if type(node["$className"]) == "string" then
+		local className = node["$className"]
+		if type(className) == "string" and (#path <= 1 or className ~= "Folder") then
 			keys[table.concat(path, "/")] = true
 		end
 		for k, c in node do
