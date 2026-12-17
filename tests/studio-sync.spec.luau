@@ -209,6 +209,45 @@ do
 end
 
 do
+	local project = {
+		tree = {
+			["$className"] = "DataModel",
+			ReplicatedStorage = {
+				["$className"] = "ReplicatedStorage",
+				["$ignoreUnknownInstances"] = true,
+				Service = {
+					["$path"] = "x/Service/init.luau",
+					["$ignoreUnknownInstances"] = true,
+					Kept = { ["$path"] = "x/Service/Kept.luau", ["$ignoreUnknownInstances"] = true },
+				},
+			},
+		},
+	}
+	local files = {
+		{ path = "x/Service/init.luau", sha = "1" },
+		{ path = "x/Service/Kept.luau", sha = "2" },
+		{ path = "x/Service/Left.luau", sha = "3" },
+	}
+	local mapping = Build(project, files, {})
+	local service = mapping.byKey["ReplicatedStorage/Service"]
+	check(
+		"a project node naming a folder's init script maps that script alone",
+		service ~= nil and service.className == "ModuleScript" and service.blob == "1",
+		serde.encode("json", mapping.problems)
+	)
+	check(
+		"a folder's other files stay unmapped beside its init node",
+		mapping.byKey["ReplicatedStorage/Service/Left"] == nil
+	)
+	check("an init node's child nodes are mapped", mapping.byKey["ReplicatedStorage/Service/Kept"] ~= nil)
+	check(
+		"init and file nodes that ignore unknown instances are not swept",
+		#mapping.exclusiveContainers == 0,
+		serde.encode("json", mapping.exclusiveContainers)
+	)
+end
+
+do
 	local project =
 		{ tree = { ["$className"] = "DataModel", Root = { ["$className"] = "ReplicatedStorage", ["$path"] = "x" } } }
 	local files = {
@@ -970,6 +1009,53 @@ do
 	})
 	local turnedOwned = SyncPlan.Build(MappingOf({ studioOwned }), wasBuilt, withWind)
 	check("a model that became Studio-owned keeps its children", Kinds(turnedOwned) == "", Kinds(turnedOwned))
+end
+
+do
+	local project = {
+		tree = {
+			["$className"] = "DataModel",
+			ReplicatedStorage = {
+				["$className"] = "ReplicatedStorage",
+				Holder = {
+					["$className"] = "Folder",
+					["$ignoreUnknownInstances"] = true,
+					Leaf = { ["$path"] = "x/Leaf.luau" },
+				},
+				Stub = {
+					["$className"] = "ModuleScript",
+					Inner = { ["$path"] = "x/Inner.luau" },
+				},
+			},
+		},
+	}
+	local files = {
+		{ path = "x/Leaf.luau", sha = "1" },
+		{ path = "x/Inner.luau", sha = "2" },
+	}
+	local mapping = Build(project, files, {})
+	local holder = mapping.byKey["ReplicatedStorage/Holder"]
+	check(
+		"a Folder node below a service maps as a folder git owns",
+		holder ~= nil and holder.className == "Folder" and holder.blob == nil and #mapping.problems == 0,
+		serde.encode("json", mapping.problems)
+	)
+	local leaf = mapping.byKey["ReplicatedStorage/Holder/Leaf"]
+	check(
+		"a Folder node's children map inside it",
+		leaf ~= nil and table.concat(leaf.classes, "/") == "ReplicatedStorage/Folder/ModuleScript"
+	)
+	check(
+		"a node of another class without a $path is left to Studio",
+		mapping.byKey["ReplicatedStorage/Stub"] == nil and mapping.byKey["ReplicatedStorage/Stub/Inner"] ~= nil
+	)
+	local plan =
+		SyncPlan.Build(mapping, nil, FakeWorld({ ReplicatedStorage = { { className = "ReplicatedStorage" } } }))
+	check(
+		"a missing Folder node is created before its children",
+		string.find(Kinds(plan), "Create:ReplicatedStorage/Holder Create:ReplicatedStorage/Holder/Leaf", 1, true) ~= nil,
+		Kinds(plan)
+	)
 end
 
 do

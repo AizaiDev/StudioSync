@@ -95,6 +95,7 @@ const META_SUFFIX = ".meta.json"
 const MODEL_SUFFIX = ".model.json"
 const JSON_SUFFIX = ".json"
 const INIT_NAME = "init"
+const FOLDER_CLASS = "Folder"
 const KEY_SEPARATOR = "/"
 const SUPPORTED_VALUE_TYPES = { boolean = true, number = true, string = true }
 
@@ -515,7 +516,7 @@ function ProjectMap.Build(project: any, files: { TreeFile }, documents: Document
 		if not meta then
 			return nil
 		end
-		const className = initClass or meta.className or "Folder"
+		const className = initClass or meta.className or FOLDER_CLASS
 		if
 			not Add(path, classes, className, {
 				file = initFile,
@@ -611,7 +612,12 @@ function ProjectMap.Build(project: any, files: { TreeFile }, documents: Document
 		const ignoreUnknown = node["$ignoreUnknownInstances"]
 		local classes: { string }
 		if isService or type(nodeClass) == "string" then
-			classes = Extend(parentClasses, if type(nodeClass) == "string" then nodeClass else "Folder")
+			if not isService and nodeClass == FOLDER_CLASS then
+				if not Add(instancePath, parentClasses, FOLDER_CLASS, { properties = {}, attributes = {} }) then
+					return
+				end
+			end
+			classes = Extend(parentClasses, if type(nodeClass) == "string" then nodeClass else FOLDER_CLASS)
 			if type(nodePath) == "string" then
 				MapDirectory(nodePath, instancePath, classes)
 			end
