@@ -22,7 +22,7 @@ const UNDO_PREFIX = Config.NAME
 const MAX_KEYS_IN_STATUS = 5
 const PAUSED_TEXT = "Auto-sync is paused for everyone in this place. Press Sync now to sync and resume it."
 const ENGINE_FILE_PATTERN = "^([%w_]+)%.luau$"
-const LOST_TEXTURES_TEXT = "Don't publish yet, some materials have no textures"
+const LOST_TEXTURES_TEXT = "Don't publish yet, textures missing"
 const STOPPED_TEXT = "Stopped, because another copy of the plugin took over"
 const REMOVE_PATTERN = "^%-(.+)$"
 const NO_TOKENS_TEXT =
@@ -820,7 +820,11 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 
 	local function RefillMaterials()
 		const blank = FindLostTextures()
-		if #blank == 0 or os.clock() < refillAllowedAt or not MayRefill() then
+		if #blank == 0 then
+			refusalsInARow = 0
+			return
+		end
+		if os.clock() < refillAllowedAt or not MayRefill() then
 			return
 		end
 		const pass = MaterialTextures.Refill(blank, materialAttempts, MayRefill)

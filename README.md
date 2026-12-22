@@ -130,7 +130,8 @@ minute. About two minutes after the place opened it also starts putting them bac
 material's maps again, which makes Studio upload that pack, one material every ten seconds, and it
 waits five minutes after an upload that does not take. After three of those in a row Output names the
 materials still without textures. In Team Create one Studio does the uploads for everyone, and none
-does while auto-sync is off or paused. It changes no map, and it does not check `SurfaceAppearance`s.
+does while auto-sync is off or paused. It changes no map, and it does not check `SurfaceAppearance`s or
+`TerrainDetail`s.
 
 It maps the tree the way Rojo does:
 
