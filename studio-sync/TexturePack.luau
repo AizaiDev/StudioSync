@@ -6,6 +6,7 @@ const LZ4_MIN_MATCH = 4
 const LZ4_LONG_LENGTH = 15
 const LZ4_FULL_BYTE = 255
 const PACK_PROPERTY = "TexturePackContent"
+const MATERIAL_CLASS = "MaterialVariant"
 
 const TexturePack = {}
 
@@ -50,21 +51,27 @@ local function DecodeLz4(source: buffer, start: number, compressedSize: number, 
 	return decoded
 end
 
---- Reads a SerializeInstancesAsync file that holds one instance with texture maps, and says whether
---- its hidden TexturePackContent names a texture pack. Errors when the file has no such property.
+--- Reads a SerializeInstancesAsync file that holds one MaterialVariant, whatever its children, and says
+--- whether the variant's hidden TexturePackContent names a texture pack. Errors when the file has no
+--- such property.
 function TexturePack.IsLinked(file: buffer): boolean
+	local materialClassId: number? = nil
 	local chunkAt = FILE_HEADER_BYTES
 	while chunkAt < buffer.len(file) do
 		const chunkName = buffer.readstring(file, chunkAt, 4)
 		const compressedSize = buffer.readu32(file, chunkAt + 4)
 		const size = buffer.readu32(file, chunkAt + 8)
 		const dataAt = chunkAt + CHUNK_HEADER_BYTES
-		if chunkName == "PROP" then
+		if chunkName == "INST" or chunkName == "PROP" then
 			const compressed = compressedSize > 0
 			const chunk = if compressed then DecodeLz4(file, dataAt, compressedSize, size) else file
 			const base = if compressed then 0 else dataAt
+			const classId = buffer.readu32(chunk, base)
 			const nameLength = buffer.readu32(chunk, base + 4)
-			if buffer.readstring(chunk, base + 8, nameLength) == PACK_PROPERTY then
+			const name = buffer.readstring(chunk, base + 8, nameLength)
+			if chunkName == "INST" and name == MATERIAL_CLASS then
+				materialClassId = classId
+			elseif chunkName == "PROP" and name == PACK_PROPERTY and classId == materialClassId then
 				const sourceTypeAt = base + 9 + nameLength
 				return buffer.readu32(chunk, sourceTypeAt) ~= 0
 			end

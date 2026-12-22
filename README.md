@@ -123,12 +123,14 @@ rewrote. That recheck touches script sources only, and creates and deletes nothi
 It also keeps the place's materials ready to publish. Each `MaterialVariant` with texture maps needs a
 texture pack, an asset Studio uploads by itself. When a place opens with many packs missing, Studio
 uploads them all at once, Roblox's upload limit refuses most, and those materials are published
-without their textures, although Studio still draws them. A minute and a half after the place
-opens, and every five minutes after that, the plugin looks for materials with no pack and sets one
-of their maps again, one material every ten seconds, which makes Studio upload that pack. It stops
-at the first upload that does not take and goes on five minutes later. While any are missing the
-pill is amber and says to wait with publishing. In Team Create one Studio does this for everyone.
-It changes no map, and Auto-sync off turns it off too. It does not check `SurfaceAppearance`s.
+without their textures, although Studio still draws them. The plugin looks for materials with no pack
+when a place opens and every five minutes after that. While it finds any, the pill in every Studio
+that has the place open turns amber and starts with "Don't publish yet", and it looks again every
+minute. About two minutes after the place opened it also starts putting them back: it sets one of a
+material's maps again, which makes Studio upload that pack, one material every ten seconds, and it
+waits five minutes after an upload that does not take. After three of those in a row Output names the
+materials still without textures. In Team Create one Studio does the uploads for everyone, and none
+does while auto-sync is off or paused. It changes no map, and it does not check `SurfaceAppearance`s.
 
 It maps the tree the way Rojo does:
 

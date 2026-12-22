@@ -40,6 +40,26 @@ do
 	check("a file without the property is an error, not a blank", not pcall(TexturePack.IsLinked, FromHex(renamed)))
 end
 
+local function Chunk(name: string, data: string): string
+	return name .. string.pack("<I4I4I4", 0, #data, 0) .. data
+end
+
+local function FileWithChild(variantPack: number, childPack: number): buffer
+	local function Property(classId: number, pack: number): string
+		return Chunk("PROP", string.pack("<I4s4I1I4", classId, "TexturePackContent", 0x22, pack))
+	end
+	return buffer.fromstring(
+		string.rep("\0", 32)
+			.. Chunk("INST", string.pack("<I4s4", 0, "TerrainDetail"))
+			.. Chunk("INST", string.pack("<I4s4", 1, "MaterialVariant"))
+			.. Property(0, childPack)
+			.. Property(1, variantPack)
+	)
+end
+
+check("a linked child does not hide a blank variant", TexturePack.IsLinked(FileWithChild(0, 2)) == false)
+check("a blank child does not make a linked variant blank", TexturePack.IsLinked(FileWithChild(2, 0)) == true)
+
 local function NewVariant(name: string, fields: { [string]: any }): any
 	local values: { [string]: any } = {
 		Name = name,
@@ -116,18 +136,17 @@ local function World(variants: { any }): any
 			end,
 		},
 	})
-	local shown: { boolean } = {}
 	local attempts = {}
 	return {
 		module = module,
 		waits = waits,
-		shown = shown,
 		Refill = function(stopAfter: number?)
-			return module.Refill(attempts, function()
-				return stopAfter ~= nil and #waits >= stopAfter
-			end, function(refilling)
-				table.insert(shown, refilling)
+			return module.Refill(module.FindBlank(attempts), attempts, function()
+				return stopAfter == nil or #waits < stopAfter
 			end)
+		end,
+		CountBlank = function()
+			return #module.FindBlank(attempts)
 		end,
 	}
 end
@@ -144,11 +163,8 @@ do
 	check("a variant with no roughness map uses its color map", colorOnly.ColorMap == "c" and #colorOnly.writes == 2)
 	check("a linked variant is not touched", #fine.writes == 0)
 	check("a variant with no maps is not touched", #mapless.writes == 0)
-	check(
-		"uploads are spaced out",
-		#world.waits == 2 and world.waits[1] == Config.MATERIAL_REFILL_SECONDS and pass.waiting == 0
-	)
-	check("the status shows while it refills and clears after", world.shown[1] == true and world.shown[2] == false)
+	check("uploads are spaced out", #world.waits == 2 and world.waits[1] == Config.MATERIAL_REFILL_SECONDS)
+	check("nothing is left blank or refused", world.CountBlank() == 0 and not pass.refused)
 	check("nothing blank means nothing written", #world.Refill().refilled == 0 and #world.waits == 2)
 end
 
@@ -158,17 +174,14 @@ do
 	local third = NewVariant("C", { RoughnessMap = "r" })
 	local world = World({ first, second, third })
 	local pass = world.Refill()
-	check("a refused upload ends the pass", #pass.refilled == 0 and pass.waiting == 3 and #second.writes == 0)
+	check("a refused upload ends the pass", pass.refused and #pass.refilled == 0 and #second.writes == 0)
 	check("a refused variant keeps its map", first.RoughnessMap == "r")
-	check("the status stays while something is blank", world.shown[#world.shown] == true)
+	check("what a refused pass left is still found blank", world.CountBlank() == 3)
 	pass = world.Refill()
 	check(
 		"the next pass tries the others before the refused one",
-		table.concat(pass.refilled, ",") == "B,C" and pass.waiting == 1 and pass.stuck == nil
+		table.concat(pass.refilled, ",") == "B,C" and pass.refused and world.CountBlank() == 1
 	)
-	pass = world.Refill()
-	check("a variant refused again and again is named once", pass.stuck == "A", tostring(pass.stuck))
-	check("and only once", world.Refill().stuck == nil)
 end
 
 do
@@ -176,7 +189,9 @@ do
 		NewVariant("A", { RoughnessMap = "r" }),
 		NewVariant("B", { RoughnessMap = "r" }),
 	})
-	check("a stopped plugin writes nothing more", #world.Refill(1).refilled == 1)
+	local pass = world.Refill(1)
+	check("a Studio that may no longer refill writes nothing more", #pass.refilled == 1 and not pass.refused)
+	check("and what it left is still found blank", world.CountBlank() == 1)
 end
 
 do
