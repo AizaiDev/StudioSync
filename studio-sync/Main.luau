@@ -9,6 +9,7 @@ const Apply = require(script.Parent.Apply)
 const Config = require(script.Parent.Config)
 const Games = require(script.Parent.Games)
 const GitHub = require(script.Parent.GitHub)
+const MaterialTextures = require(script.Parent.MaterialTextures)
 const Overlay = require(script.Parent.Overlay)
 const Places = require(script.Parent.Places)
 const ProjectMap = require(script.Parent.ProjectMap)
@@ -21,6 +22,7 @@ const UNDO_PREFIX = Config.NAME
 const MAX_KEYS_IN_STATUS = 5
 const PAUSED_TEXT = "Auto-sync is paused for everyone in this place. Press Sync now to sync and resume it."
 const ENGINE_FILE_PATTERN = "^([%w_]+)%.luau$"
+const LOST_TEXTURES_TEXT = "Don't publish yet, textures missing"
 const STOPPED_TEXT = "Stopped, because another copy of the plugin took over"
 const REMOVE_PATTERN = "^%-(.+)$"
 const NO_TOKENS_TEXT =
@@ -148,17 +150,37 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 		return if type(changes) == "string" then changes else nil
 	end)
 
+	local texturesLost = false
+	local lastStatus: Status? = nil
+
 	local function SetStatus(status: Status)
-		overlay.Show(status)
-		if host:GetAttribute(statusAttribute) == status.text then
+		lastStatus = status
+		overlay.Show(if texturesLost
+			then {
+				tone = if status.tone == "Attention" then status.tone else "Working",
+				text = `{LOST_TEXTURES_TEXT}. {status.text}`,
+			}
+			else status)
+		const recorded = if texturesLost then `{status.text} ({LOST_TEXTURES_TEXT})` else status.text
+		if host:GetAttribute(statusAttribute) == recorded then
 			return
 		end
-		host:SetAttribute(statusAttribute, status.text)
-		print(`{LOG_PREFIX} {place.label}: {status.text}`)
+		host:SetAttribute(statusAttribute, recorded)
+		print(`{LOG_PREFIX} {place.label}: {recorded}`)
 	end
 
 	local stopped = false
 	const connections: { RBXScriptConnection } = {}
+
+	local function SetTexturesLost(lost: boolean)
+		if stopped or lost == texturesLost then
+			return
+		end
+		texturesLost = lost
+		if lastStatus then
+			SetStatus(lastStatus)
+		end
+	end
 
 	local function Stop()
 		stopped = true
@@ -779,6 +801,62 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 		overlay.AskToken(prompt, CheckToken)
 	end
 
+	const materialAttempts: MaterialTextures.Attempts = {}
+	local refillAllowedAt = os.clock() + Config.MATERIAL_FIRST_REFILL_SECONDS
+	local refusalsInARow = 0
+
+	local function MayRefill(): boolean
+		return not stopped
+			and autoSync
+			and host:GetAttribute(attributes.paused) ~= true
+			and MaterialTextures.IsRefiller(host:GetAttributes(), attributes.seenPrefix, studioId, os.time())
+	end
+
+	local function FindLostTextures(): { MaterialVariant }
+		const blank = MaterialTextures.FindBlank(materialAttempts)
+		SetTexturesLost(#blank > 0)
+		return blank
+	end
+
+	local function RefillMaterials()
+		const blank = FindLostTextures()
+		if #blank == 0 then
+			refusalsInARow = 0
+			return
+		end
+		if os.clock() < refillAllowedAt or not MayRefill() then
+			return
+		end
+		const pass = MaterialTextures.Refill(blank, materialAttempts, MayRefill)
+		if #pass.refilled > 0 then
+			refusalsInARow = 0
+			print(
+				`{LOG_PREFIX} {place.label}: put back the lost textures of {#pass.refilled} materials: {table.concat(
+					pass.refilled,
+					", "
+				)}`
+			)
+		end
+		const left = FindLostTextures()
+		if not pass.refused then
+			return
+		end
+		refillAllowedAt = os.clock() + Config.MATERIAL_REFUSED_WAIT_SECONDS
+		refusalsInARow += 1
+		if refusalsInARow == Config.MATERIAL_REFUSALS_BEFORE_WARNING and #left > 0 then
+			const names: { string } = {}
+			for _, variant in left do
+				table.insert(names, variant.Name)
+			end
+			warn(
+				`{LOG_PREFIX} {place.label}: Roblox did not take the last {refusalsInARow} texture uploads. Published now, these materials have no textures in the live game: {table.concat(
+					names,
+					", "
+				)}. {Config.NAME} keeps trying. To fix one by hand, clear one of its maps and set it again.`
+			)
+		end
+	end
+
 	buttons.auto:SetActive(autoSync)
 
 	for _, connection in
@@ -831,6 +909,21 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 			Cycle(manual)
 			manual = false
 			task.wait(Config.POLL_SECONDS)
+		end
+	end)
+
+	task.spawn(function()
+		local warnedProblem: string? = nil
+		while not stopped do
+			const ok, problem = pcall(function(): string?
+				RefillMaterials()
+				return nil
+			end)
+			if not ok and not stopped and problem ~= warnedProblem then
+				warn(`{LOG_PREFIX} {place.label}: could not check the materials' textures: {problem}`)
+			end
+			warnedProblem = if ok then nil else problem
+			task.wait(if texturesLost then Config.MATERIAL_RECHECK_SECONDS else Config.MATERIAL_CHECK_SECONDS)
 		end
 	end)
 

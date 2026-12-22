@@ -120,6 +120,19 @@ Every five minutes it also compares the place with the commit it last synced, ev
 has landed, and puts back any script whose source has drifted, such as one an old Rojo serve
 rewrote. That recheck touches script sources only, and creates and deletes nothing.
 
+It also keeps the place's materials ready to publish. Each `MaterialVariant` with texture maps needs a
+texture pack, an asset Studio uploads by itself. When a place opens with many packs missing, Studio
+uploads them all at once, Roblox's upload limit refuses most, and those materials are published
+without their textures, although Studio still draws them. The plugin looks for materials with no pack
+when a place opens and every five minutes after that. While it finds any, the pill in every Studio
+that has the place open turns amber and starts with "Don't publish yet", and it looks again every
+minute. About two minutes after the place opened it also starts putting them back: it sets one of a
+material's maps again, which makes Studio upload that pack, one material every ten seconds, and it
+waits five minutes after an upload that does not take. After three of those in a row Output names the
+materials still without textures. In Team Create one Studio does the uploads for everyone, and none
+does while auto-sync is off or paused. It changes no map, and it does not check `SurfaceAppearance`s or
+`TerrainDetail`s.
+
 It maps the tree the way Rojo does:
 
 - `.luau` scripts, with `init` scripts and the `.server` and `.client` suffixes.
