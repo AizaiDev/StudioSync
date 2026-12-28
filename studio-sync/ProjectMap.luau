@@ -241,7 +241,13 @@ function ProjectMap.DocumentPaths(project: any, files: { TreeFile }): { TreeFile
 	return documents
 end
 
-function ProjectMap.Build(project: any, files: { TreeFile }, documents: Documents, Decode: Decode): Mapping
+function ProjectMap.Build(
+	project: any,
+	files: { TreeFile },
+	documents: Documents,
+	Decode: Decode,
+	Pause: () -> ()
+): Mapping
 	const directories = IndexDirectories(files)
 	const filesByPath: { [string]: TreeFile } = {}
 	for _, file in files do
@@ -576,6 +582,7 @@ function ProjectMap.Build(project: any, files: { TreeFile }, documents: Document
 			if claimed[name] == "conflict" then
 				continue
 			end
+			Pause()
 			const path = Extend(instancePath, name)
 			const file = named[name]
 			if file then

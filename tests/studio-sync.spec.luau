@@ -78,8 +78,10 @@ local function Encoded(documents: { [string]: any }): { [string]: string }
 	return texts
 end
 
+local function NoPause() end
+
 local function Build(project: any, files: { any }, documents: { [string]: any }): any
-	return ProjectMap.Build(project, files, Encoded(documents), Decode)
+	return ProjectMap.Build(project, files, Encoded(documents), Decode, NoPause)
 end
 
 do
@@ -621,7 +623,7 @@ do
 		Entry({ "S", "Reenabled" }, { RS, "Script" }, "r", { Disabled = true }),
 	})
 
-	local plan = SyncPlan.Build(desired, previous, world)
+	local plan = SyncPlan.Build(desired, previous, world, NoPause)
 	check(
 		"plan ops",
 		Kinds(plan)
@@ -643,7 +645,7 @@ do
 	check("a property the meta dropped is reset", reset["S/Reenabled"] == "Disabled", serde.encode("json", reset))
 	check("a property the meta still sets is not reset", reset["S/Toggle"] == "", serde.encode("json", reset))
 
-	local fresh = SyncPlan.Build(desired, nil, world)
+	local fresh = SyncPlan.Build(desired, nil, world, NoPause)
 	check("no previous sync means no deletes", not Kinds(fresh):find("Delete"), Kinds(fresh))
 	check(
 		"no previous sync counts class changes as unrecorded",
@@ -668,7 +670,7 @@ do
 		Kinds(sources)
 	)
 
-	local atHead = SyncPlan.Build(desired, desired, world)
+	local atHead = SyncPlan.Build(desired, desired, world, NoPause)
 	check(
 		"a sync at the recorded head leaves a Studio-only folder alone",
 		not Kinds(atHead):find("Replace") and #atHead.unrecorded == 0,
@@ -681,16 +683,16 @@ do
 	})
 	check(
 		"a property is not reset across a class change",
-		Kinds(SyncPlan.Build(retyped, previous, retypedWorld)) == "",
-		Kinds(SyncPlan.Build(retyped, previous, retypedWorld))
+		Kinds(SyncPlan.Build(retyped, previous, retypedWorld, NoPause)) == "",
+		Kinds(SyncPlan.Build(retyped, previous, retypedWorld, NoPause))
 	)
 
 	local withProblem = MappingOf({ Entry({ "S", "Same" }, { RS, "ModuleScript" }, "a") })
 	withProblem.problems = { { path = "S/Gone", reason = "test" } }
 	check(
 		"a mapping problem never turns into a delete",
-		not Kinds(SyncPlan.Build(withProblem, previous, world)):find("Delete:S/Gone"),
-		Kinds(SyncPlan.Build(withProblem, previous, world))
+		not Kinds(SyncPlan.Build(withProblem, previous, world, NoPause)):find("Delete:S/Gone"),
+		Kinds(SyncPlan.Build(withProblem, previous, world, NoPause))
 	)
 end
 
@@ -724,7 +726,7 @@ do
 		Entry({ "S", "Remote" }, { RS, "RemoteEvent" }),
 		Entry({ "S", "Stale" }, { RS, "RemoteEvent" }),
 	})
-	local plan = SyncPlan.Build(desired, previous, world)
+	local plan = SyncPlan.Build(desired, previous, world, NoPause)
 	check(
 		"a model's instances are planned like scripts",
 		Kinds(plan) == "SetProperties:S/Day Create:S/Added Delete:S/Stale",
@@ -805,7 +807,7 @@ do
 		Entry({ "S", "Gui", "New" }, { RS, "Model", "ModuleScript" }, "n"),
 		Entry({ "S", "Asset" }, { RS, "RemoteEvent" }),
 	})
-	local plan = SyncPlan.Build(desired, previous, world)
+	local plan = SyncPlan.Build(desired, previous, world, NoPause)
 	check(
 		"a class change Studio cannot convert replaces the instance git owned instead of adding a twin",
 		Kinds(plan) == "Replace:S/Remote Replace:S/Gui Create:S/Gui/New Create:S/Asset Delete:S/Gui/Gone",
@@ -825,7 +827,7 @@ do
 	)
 	check("a Studio asset sharing the name of a new git instance is still left alone", #plan.problems == 0)
 
-	local fresh = SyncPlan.Build(desired, nil, world)
+	local fresh = SyncPlan.Build(desired, nil, world, NoPause)
 	check(
 		"a first sync, with no record of what git owned, holds a class change it cannot convert as a twin",
 		#fresh.retyped == 0
@@ -925,7 +927,7 @@ do
 		Entry({ "S", "Shared" }, { RS, "Folder" }),
 	}, { { path = owned.path, classes = owned.classes } })
 	desired.problems = { { path = "S/Owned/Broken", reason = "test" } }
-	local fresh = SyncPlan.Build(desired, nil, world)
+	local fresh = SyncPlan.Build(desired, nil, world, NoPause)
 	check(
 		"a first sync deletes the scripts git no longer has under a container git owns outright, deepest first",
 		Kinds(fresh) == "Delete:S/Owned/Old/Inner Delete:S/Owned/Stale Delete:S/Owned/Twin",
@@ -937,7 +939,7 @@ do
 		table.concat(fresh.leftovers, ",")
 	)
 	check("leftovers count as deletes, once per name and class", fresh.counts.deleted == 3)
-	local recorded = SyncPlan.Build(desired, desired, world)
+	local recorded = SyncPlan.Build(desired, desired, world, NoPause)
 	check("a sync after the first looks for no leftovers", #recorded.leftovers == 0, Kinds(recorded))
 end
 
@@ -993,21 +995,22 @@ do
 	})
 	local studioOwned = Entry({ "R", "Wind" }, { RS, "Part" })
 	studioOwned.studioOwned = true
-	local missing = SyncPlan.Build(MappingOf({ studioOwned }), nil, FakeWorld({ R = { { className = RS } } }))
+	local missing = SyncPlan.Build(MappingOf({ studioOwned }), nil, FakeWorld({ R = { { className = RS } } }), NoPause)
 	check("a missing Studio-owned model is reported, not created", #missing.ops == 0 and #missing.problems == 1)
-	local present = SyncPlan.Build(MappingOf({ studioOwned }), nil, withWind)
+	local present = SyncPlan.Build(MappingOf({ studioOwned }), nil, withWind, NoPause)
 	check("a Studio-owned model that exists is left alone", #present.ops == 0 and #present.problems == 0)
 	local wrongClass = SyncPlan.Build(
 		MappingOf({ studioOwned }),
 		nil,
-		FakeWorld({ R = { { className = RS, children = { Wind = { { className = "Folder" } } } } } })
+		FakeWorld({ R = { { className = RS, children = { Wind = { { className = "Folder" } } } } } }),
+		NoPause
 	)
 	check("a Studio-owned model of the wrong class is reported", #wrongClass.ops == 0 and #wrongClass.problems == 1)
 	local wasBuilt = MappingOf({
 		Entry({ "R", "Wind" }, { RS, "Part" }),
 		Entry({ "R", "Wind", "a0" }, { RS, "Part", "Attachment" }),
 	})
-	local turnedOwned = SyncPlan.Build(MappingOf({ studioOwned }), wasBuilt, withWind)
+	local turnedOwned = SyncPlan.Build(MappingOf({ studioOwned }), wasBuilt, withWind, NoPause)
 	check("a model that became Studio-owned keeps its children", Kinds(turnedOwned) == "", Kinds(turnedOwned))
 end
 
@@ -1049,8 +1052,12 @@ do
 		"a node of another class without a $path is left to Studio",
 		mapping.byKey["ReplicatedStorage/Stub"] == nil and mapping.byKey["ReplicatedStorage/Stub/Inner"] ~= nil
 	)
-	local plan =
-		SyncPlan.Build(mapping, nil, FakeWorld({ ReplicatedStorage = { { className = "ReplicatedStorage" } } }))
+	local plan = SyncPlan.Build(
+		mapping,
+		nil,
+		FakeWorld({ ReplicatedStorage = { { className = "ReplicatedStorage" } } }),
+		NoPause
+	)
 	check(
 		"a missing Folder node is created before its children",
 		string.find(Kinds(plan), "Create:ReplicatedStorage/Holder Create:ReplicatedStorage/Holder/Leaf", 1, true) ~= nil,

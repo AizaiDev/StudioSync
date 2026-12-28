@@ -5,16 +5,14 @@ const SyncPlan = require(script.Parent.SyncPlan)
 
 export type Resolved = { status: "Missing" } | { status: "Ambiguous" } | { status: "Found", instance: Instance }
 
-type SourceHashes = {
-	source: string,
-	blobs: { string },
-}
+type BlobsBySource = { [string]: { string } }
 
 export type World = SyncPlan.World & {
 	Resolve: (path: { string }, classes: { string }) -> Resolved,
 }
 
-const sourceHashes = setmetatable({} :: { [Instance]: SourceHashes }, { __mode = "k" })
+local blobsBySource: BlobsBySource = {}
+local blobsFromLastWorld: BlobsBySource = {}
 
 const World = {}
 
@@ -32,16 +30,17 @@ local function BlobsFor(instance: Instance): { string }
 	if source == nil then
 		return {}
 	end
-	const cached = sourceHashes[instance]
-	if cached and cached.source == source then
-		return cached.blobs
+	const known = blobsBySource[source] or blobsFromLastWorld[source]
+	if known then
+		blobsBySource[source] = known
+		return known
 	end
 	const blobs = { Sha1.GitBlob(source) }
 	const normalized = string.gsub(source, "\r\n", "\n")
 	if normalized ~= source then
 		table.insert(blobs, Sha1.GitBlob(normalized))
 	end
-	sourceHashes[instance] = { source = source, blobs = blobs }
+	blobsBySource[source] = blobs
 	return blobs
 end
 
@@ -54,6 +53,9 @@ local function ReadProperty(instance: Instance, name: string): any
 end
 
 function World.New(services: { [string]: string }): World
+	blobsFromLastWorld = blobsBySource
+	blobsBySource = {}
+
 	local function Resolve(path: { string }, classes: { string }): Resolved
 		const serviceClass = services[path[1]]
 		if not serviceClass then

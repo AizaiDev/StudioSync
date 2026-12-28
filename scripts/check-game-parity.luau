@@ -79,7 +79,7 @@ for i = 2, #process.args do
 	for _, f in ProjectMap.DocumentPaths(project, tracked) do
 		docs[f.path] = fs.readFile(f.path)
 	end
-	local mapping = ProjectMap.Build(project, tracked, docs, Decode)
+	local mapping = ProjectMap.Build(project, tracked, docs, Decode, function() end)
 	print(`== {projectFile}: {#mapping.entries} entries, {#mapping.problems} problems`)
 	for _, p in mapping.problems do
 		print("  problem: " .. p.path .. " - " .. p.reason)

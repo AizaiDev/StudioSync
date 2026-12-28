@@ -14,6 +14,7 @@ const Overlay = require(script.Parent.Overlay)
 const Places = require(script.Parent.Places)
 const ProjectMap = require(script.Parent.ProjectMap)
 const SyncPlan = require(script.Parent.SyncPlan)
+const TimeSlice = require(script.Parent.TimeSlice)
 const World = require(script.Parent.World)
 
 const SHORT_SHA_LENGTH = 7
@@ -234,6 +235,7 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 	local lastSyncedHead: string? = nil
 	local heldClaim: string? = nil
 	local lastPlannedAt: number? = nil
+	local undosAndRedos = 0
 	local lastWarnedProblems: string? = nil
 	const listedFor: { [string]: string } = {}
 
@@ -288,7 +290,7 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 		for _, file in documentFiles do
 			documents[file.path] = client:Blob(file.sha)
 		end
-		return ProjectMap.Build(project, tree.files, documents, DecodeJson), tree, projectBlob
+		return ProjectMap.Build(project, tree.files, documents, DecodeJson, TimeSlice.New()), tree, projectBlob
 	end
 
 	local function ForgetOldTrees(holder: GitHub.Client, keep: { string? })
@@ -552,10 +554,37 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 		return if #reasons > 0 then table.concat(reasons, "; ") else nil
 	end
 
-	local function SyncTo(head: string, manual: boolean): Status
-		const synced = SyncedCommit()
-		if not manual and host:GetAttribute(attributes.paused) == true then
+	local function PausedOrOff(manual: boolean): Status?
+		if host:GetAttribute(attributes.paused) == true then
 			return Attention(PAUSED_TEXT)
+		elseif not manual and not autoSync then
+			return {
+				tone = "Off",
+				text = "Auto-sync is off on this computer. Press Sync now, or turn Auto-sync back on.",
+			}
+		end
+		return nil
+	end
+
+	local function SyncTo(head: string, manual: boolean): Status
+		const undosAndRedosAtStart = undosAndRedos
+		local function Interruption(): Status?
+			if stopped then
+				return Working(STOPPED_TEXT)
+			end
+			const pausedOrOff = PausedOrOff(manual)
+			if pausedOrOff then
+				return pausedOrOff
+			elseif undosAndRedos ~= undosAndRedosAtStart then
+				return Working(`A sync was undone or redone during this one; will retry {Short(head)}`)
+			end
+			return nil
+		end
+
+		const synced = SyncedCommit()
+		const interruptedAtStart = Interruption()
+		if interruptedAtStart then
+			return interruptedAtStart
 		end
 		const desired, _, projectBlob = MappingFor(head)
 		const previous = if synced
@@ -564,7 +593,11 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 		ForgetOldTrees(client, { head, synced })
 
 		const world = World.New(desired.services)
-		const built = SyncPlan.Build(desired, if previous then previous.mapping else nil, world)
+		const built = SyncPlan.Build(desired, if previous then previous.mapping else nil, world, TimeSlice.New())
+		const interruptedWhileReading = Interruption()
+		if interruptedWhileReading then
+			return interruptedWhileReading
+		end
 		const plan = if synced == head and not manual then SyncPlan.SourcesOnly(built) else built
 		ListOnce("the first sync changes the class of", plan.unrecorded, head)
 		ListOnce("the first sync creates these beside a same-named Studio instance", plan.twins, head)
@@ -605,8 +638,9 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 			end
 			Heartbeat()
 			RenewLock()
-			if stopped then
-				return Working(STOPPED_TEXT)
+			const interruptedWhileDownloading = Interruption()
+			if interruptedWhileDownloading then
+				return interruptedWhileDownloading
 			end
 
 			const recording = ChangeHistoryService:TryBeginRecording(`{UNDO_PREFIX} {Short(head)}`)
@@ -672,17 +706,12 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 	end
 
 	local function RunCycle(manual: boolean): Status
-		if manual then
-			if host:GetAttribute(attributes.paused) ~= nil then
-				host:SetAttribute(attributes.paused, nil)
-			end
-		elseif host:GetAttribute(attributes.paused) == true then
-			return Attention(PAUSED_TEXT)
-		elseif not autoSync then
-			return {
-				tone = "Off",
-				text = "Auto-sync is off on this computer. Press Sync now, or turn Auto-sync back on.",
-			}
+		if manual and host:GetAttribute(attributes.paused) ~= nil then
+			host:SetAttribute(attributes.paused, nil)
+		end
+		const pausedOrOff = PausedOrOff(manual)
+		if pausedOrOff then
+			return pausedOrOff
 		end
 
 		const head = client:HeadSha(branch)
@@ -872,6 +901,7 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 			end),
 			ChangeHistoryService.OnUndo:Connect(function(action: string)
 				if string.sub(action, 1, #UNDO_PREFIX) == UNDO_PREFIX then
+					undosAndRedos += 1
 					host:SetAttribute(attributes.paused, true)
 					SetStatus(
 						Attention(
@@ -882,6 +912,7 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 			end),
 			ChangeHistoryService.OnRedo:Connect(function(action: string)
 				if string.sub(action, 1, #UNDO_PREFIX) == UNDO_PREFIX then
+					undosAndRedos += 1
 					host:SetAttribute(attributes.paused, nil)
 					task.spawn(Cycle, false)
 				end
