@@ -172,7 +172,8 @@ local function BareEntry(path: { string }, classes: { string }): Entry
 	}
 end
 
-function SyncPlan.Build(desired: Mapping, previous: Mapping?, world: World): Plan
+--- Build reads the place through world and calls Pause between instances, so it yields when Pause does.
+function SyncPlan.Build(desired: Mapping, previous: Mapping?, world: World, Pause: () -> ()): Plan
 	const plan: Plan = {
 		ops = {},
 		problems = table.clone(desired.problems),
@@ -240,6 +241,7 @@ function SyncPlan.Build(desired: Mapping, previous: Mapping?, world: World): Pla
 	end
 
 	for _, entry in desired.entries do
+		Pause()
 		if IsBlocked(entry.key) then
 			continue
 		end
@@ -350,6 +352,7 @@ function SyncPlan.Build(desired: Mapping, previous: Mapping?, world: World): Pla
 			return #a.path > #b.path
 		end)
 		for _, entry in removed do
+			Pause()
 			const lookup = world.Lookup(entry.path, entry.classes, {}, {})
 			if lookup.status ~= "Found" or lookup.className ~= entry.className then
 				continue
@@ -363,6 +366,7 @@ function SyncPlan.Build(desired: Mapping, previous: Mapping?, world: World): Pla
 		const leftovers: { Entry } = {}
 		const seen: { [string]: boolean } = {}
 		local function Sweep(path: { string }, classes: { string })
+			Pause()
 			const children = world.Children(path, classes)
 			if not children then
 				return

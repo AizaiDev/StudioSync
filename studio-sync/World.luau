@@ -52,8 +52,7 @@ local function ReadProperty(instance: Instance, name: string): any
 	return if ok then value else nil
 end
 
---- Lookup calls Pause first, so a caller can spread the lookups over several frames.
-function World.New(services: { [string]: string }, Pause: () -> ()): World
+function World.New(services: { [string]: string }): World
 	blobsFromLastWorld = blobsBySource
 	blobsBySource = {}
 
@@ -94,7 +93,6 @@ function World.New(services: { [string]: string }, Pause: () -> ()): World
 		propertyNames: { string },
 		attributeNames: { string }
 	): SyncPlan.Lookup
-		Pause()
 		const resolved = Resolve(path, classes)
 		if resolved.status == "Missing" then
 			return { status = "Missing" }

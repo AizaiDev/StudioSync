@@ -94,11 +94,8 @@ do
 		},
 	})
 
-	local pauses = 0
 	local function ReadPlace(): { string }
-		local world = World.New({ S = "ServerScriptService" }, function()
-			pauses += 1
-		end)
+		local world = World.New({ S = "ServerScriptService" })
 		local blobs = {}
 		for _, name in { "One", "Two" } do
 			local lookup = world.Lookup({ "S", name }, { "ServerScriptService", "ModuleScript" }, {}, {})
@@ -113,7 +110,6 @@ do
 		#hashed == 2 and first[1] == "sha of return 1",
 		table.concat(first, ", ")
 	)
-	check("a caller can pause at every script", pauses == 2)
 
 	children = { NewScript("One", "return 1"), NewScript("Two", "return 2") }
 	for _ = 1, 3 do
@@ -133,6 +129,55 @@ do
 	children = { NewScript("One", "return 1"), NewScript("Two", "return 2") }
 	ReadPlace()
 	check("a source the last two syncs did not see is forgotten", #hashed == 4, tostring(#hashed))
+end
+
+do
+	local ProjectMap = Load("ProjectMap", { Config = Config, Sha1 = {} }, {})
+	local SyncPlan = Load("SyncPlan", { Config = Config, ProjectMap = ProjectMap }, {})
+	local function EntriesOf(names: { string }): any
+		local mapping: any = { entries = {}, byKey = {}, services = {}, problems = {}, exclusiveContainers = {} }
+		for _, name in names do
+			local entry = {
+				path = { "S", name },
+				classes = { "ServerScriptService", "ModuleScript" },
+				key = `S/{name}`,
+				className = "ModuleScript",
+				properties = {},
+				attributes = {},
+			}
+			table.insert(mapping.entries, entry)
+			mapping.byKey[entry.key] = entry
+		end
+		return mapping
+	end
+	local world = {
+		Lookup = function()
+			return {
+				status = "Found",
+				className = "ModuleScript",
+				sourceBlobs = {},
+				properties = {},
+				attributes = {},
+			}
+		end,
+		Children = function(path: { string })
+			return if #path == 1 then { { name = "Leftover", className = "ModuleScript" } } else {}
+		end,
+	}
+	local function PausesIn(desired: any, previous: any): number
+		local pauses = 0
+		SyncPlan.Build(desired, previous, world, function()
+			pauses += 1
+		end)
+		return pauses
+	end
+
+	local desired = EntriesOf({ "One", "Two" })
+	local later = PausesIn(desired, EntriesOf({ "One", "Two", "Gone" }))
+	check("a sync can pause at every script and every removed one", later == 3, tostring(later))
+	desired.exclusiveContainers = { { path = { "S" }, classes = { "ServerScriptService" } } }
+	local first = PausesIn(desired, nil)
+	check("a first sync can also pause while it looks for leftovers", first == 4, tostring(first))
 end
 
 if #failures > 0 then
