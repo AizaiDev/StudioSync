@@ -120,8 +120,8 @@ Every five minutes it also compares the place with the commit it last synced, ev
 has landed, and puts back any script whose source has drifted, such as one an old Rojo serve
 rewrote. That recheck touches script sources only, and creates and deletes nothing.
 
-Every sync and recheck spreads its reading of the place over many frames, so Studio and a playtest
-running in it do not freeze while it works.
+It compares the scripts over many frames instead of in one, so Studio and a playtest running in it do
+not freeze while it works.
 
 It also keeps the place's materials ready to publish. Each `MaterialVariant` with texture maps needs a
 texture pack, an asset Studio uploads by itself. When a place opens with many packs missing, Studio

@@ -241,7 +241,6 @@ function ProjectMap.DocumentPaths(project: any, files: { TreeFile }): { TreeFile
 	return documents
 end
 
---- Build calls Pause before each file and folder it maps, so a caller can spread it over several frames.
 function ProjectMap.Build(
 	project: any,
 	files: { TreeFile },
