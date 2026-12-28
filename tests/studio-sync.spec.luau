@@ -79,7 +79,7 @@ local function Encoded(documents: { [string]: any }): { [string]: string }
 end
 
 local function Build(project: any, files: { any }, documents: { [string]: any }): any
-	return ProjectMap.Build(project, files, Encoded(documents), Decode)
+	return ProjectMap.Build(project, files, Encoded(documents), Decode, function() end)
 end
 
 do

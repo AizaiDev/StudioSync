@@ -14,6 +14,7 @@ const Overlay = require(script.Parent.Overlay)
 const Places = require(script.Parent.Places)
 const ProjectMap = require(script.Parent.ProjectMap)
 const SyncPlan = require(script.Parent.SyncPlan)
+const TimeSlice = require(script.Parent.TimeSlice)
 const World = require(script.Parent.World)
 
 const SHORT_SHA_LENGTH = 7
@@ -288,7 +289,7 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 		for _, file in documentFiles do
 			documents[file.path] = client:Blob(file.sha)
 		end
-		return ProjectMap.Build(project, tree.files, documents, DecodeJson), tree, projectBlob
+		return ProjectMap.Build(project, tree.files, documents, DecodeJson, TimeSlice.New()), tree, projectBlob
 	end
 
 	local function ForgetOldTrees(holder: GitHub.Client, keep: { string? })
@@ -563,7 +564,7 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 			else nil
 		ForgetOldTrees(client, { head, synced })
 
-		const world = World.New(desired.services)
+		const world = World.New(desired.services, TimeSlice.New())
 		const built = SyncPlan.Build(desired, if previous then previous.mapping else nil, world)
 		const plan = if synced == head and not manual then SyncPlan.SourcesOnly(built) else built
 		ListOnce("the first sync changes the class of", plan.unrecorded, head)
@@ -607,6 +608,9 @@ local function StartSyncing(context: Context, place: Config.Place, client: GitHu
 			RenewLock()
 			if stopped then
 				return Working(STOPPED_TEXT)
+			end
+			if host:GetAttribute(attributes.paused) == true then
+				return Attention(PAUSED_TEXT)
 			end
 
 			const recording = ChangeHistoryService:TryBeginRecording(`{UNDO_PREFIX} {Short(head)}`)
